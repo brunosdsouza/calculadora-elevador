@@ -1,0 +1,660 @@
+
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dimensionamento de Elevador de Canecas</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6; /* Warm neutral background */
+        }
+
+        /* Chart Container Styling Rules - Strict Adherence */
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 100%; /* Ensures it fits in grid columns */
+            height: 300px;
+            max-height: 350px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        /* Custom scrollbar for better aesthetics */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8; 
+        }
+
+        /* Canvas Animation Container */
+        #elevatorSim {
+            background: #e2e8f0;
+            border-radius: 0.5rem;
+            box-shadow: inset 0 2px 4px 0 rgba(0, 0, 0, 0.06);
+        }
+
+        .input-group label {
+            font-size: 0.875rem;
+            font-weight: 600;
+            color: #475569;
+        }
+        
+        .input-group input, .input-group select {
+            transition: all 0.2s;
+            border: 1px solid #cbd5e1;
+        }
+
+        .input-group input:focus, .input-group select:focus {
+            outline: none;
+            border-color: #f59e0b; /* Amber-500 for industrial accent */
+            ring: 2px solid #fcd34d;
+        }
+    </style>
+    <!-- Chosen Palette: Industrial Calm (Slate, White, Amber Accent) -->
+    <!-- Application Structure Plan: 
+         - Header: Clear title and purpose.
+         - Layout: Two-column grid (Input Panel vs. Visualization Dashboard).
+         - Input Panel: Grouped technically (Material Specs, Elevator Geometry, Bucket Specs, Drive Specs).
+         - Visualization Dashboard: 
+             1. Real-time visual simulation (Canvas) of the elevator mechanics.
+             2. Calculation Results Cards (Capacity, Power, Forces).
+             3. Charts: Power Curve & Capacity Sensitivity Analysis.
+         - Goal: Allow engineers/operators to "play" with parameters (speed, bucket size) and instantly see the impact on motor power and throughput.
+    -->
+    <!-- Visualization & Content Choices:
+         - Inputs: Text/Number inputs for precision.
+         - Sim: HTML5 Canvas for a generic bucket elevator drawing that animates speed based on input (Goal: Inform/Engagement).
+         - Charts: Chart.js Line charts to show trends (Power vs Height, Capacity vs Speed) - (Goal: Compare/Relationship).
+         - Results: Big number cards for immediate feedback (Goal: Inform).
+         - NO SVG/Mermaid used.
+    -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+</head>
+<body class="text-slate-800">
+
+    <!-- Main Container -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        
+        <!-- Header -->
+        <header class="mb-8">
+            <h1 class="text-3xl font-bold text-slate-900 border-b-4 border-amber-500 inline-block pb-2">
+                Calculadora de Elevador de Canecas
+            </h1>
+            <p class="mt-4 text-slate-600 max-w-3xl">
+                Esta ferramenta interativa auxilia no pré-dimensionamento de elevadores de canecas contínuos ou centrífugos. 
+                Todos os resultados (KPIs, gráficos e simulação) são atualizados em tempo real conforme você ajusta os parâmetros abaixo.
+                Os cálculos de transmissão agora incluem a Taxa de Redução necessária.
+            </p>
+        </header>
+
+        <!-- Application Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            
+            <!-- LEFT COLUMN: Inputs -->
+            <div class="lg:col-span-4 space-y-6">
+                
+                <!-- Section 1: Material -->
+                <div class="bg-white p-6 rounded-lg shadow-sm border border-slate-200">
+                    <h2 class="text-lg font-bold text-slate-800 mb-4 flex items-center">
+                        <span class="bg-amber-100 text-amber-800 text-xs font-semibold mr-2 px-2.5 py-0.5 rounded">1</span>
+                        Propriedades do Material
+                    </h2>
+                    <div class="space-y-4 input-group">
+                        <div>
+                            <label for="density" class="block mb-1">Densidade Aparente (t/m³)</label>
+                            <input type="number" id="density" step="0.05" value="0.75" class="w-full rounded-md p-2 bg-slate-50 text-slate-900">
+                            <p class="text-xs text-slate-500 mt-1">Ex: Soja (0.75), Areia (1.6), Trigo (0.77)</p>
+                        </div>
+                        <div>
+                            <label for="fillingFactor" class="block mb-1">Fator de Enchimento (%)</label>
+                            <input type="range" id="fillingFactor" min="40" max="100" value="75" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer">
+                            <div class="flex justify-between text-xs text-slate-500">
+                                <span>Conservador (40%)</span>
+                                <span id="fillValueDisplay" class="font-bold text-amber-600">75%</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 2: Geometry & Speed -->
+                <div class="bg-white p-6 rounded-lg shadow-sm border border-slate-200">
+                    <h2 class="text-lg font-bold text-slate-800 mb-4 flex items-center">
+                        <span class="bg-amber-100 text-amber-800 text-xs font-semibold mr-2 px-2.5 py-0.5 rounded">2</span>
+                        Geometria e Operação
+                    </h2>
+                    <div class="space-y-4 input-group">
+                        <div>
+                            <label for="height" class="block mb-1">Altura entre Centros (m)</label>
+                            <input type="number" id="height" step="0.5" value="25" class="w-full rounded-md p-2 bg-slate-50 text-slate-900">
+                        </div>
+                        <div>
+                            <label for="velocity" class="block mb-1">Velocidade da Correia (m/s)</label>
+                            <input type="number" id="velocity" step="0.1" value="1.8" class="w-full rounded-md p-2 bg-slate-50 text-slate-900">
+                        </div>
+                        <div>
+                            <label for="pulleyDiameter" class="block mb-1">Diâmetro Tambor Motriz (mm)</label>
+                            <input type="number" id="pulleyDiameter" step="10" value="630" class="w-full rounded-md p-2 bg-slate-50 text-slate-900">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 3: Bucket Specs -->
+                <div class="bg-white p-6 rounded-lg shadow-sm border border-slate-200">
+                    <h2 class="text-lg font-bold text-slate-800 mb-4 flex items-center">
+                        <span class="bg-amber-100 text-amber-800 text-xs font-semibold mr-2 px-2.5 py-0.5 rounded">3</span>
+                        Especificações da Caneca
+                    </h2>
+                    <div class="space-y-4 input-group">
+                        <div>
+                            <label for="bucketVol" class="block mb-1">Volume da Caneca (Litros)</label>
+                            <input type="number" id="bucketVol" step="0.1" value="2.5" class="w-full rounded-md p-2 bg-slate-50 text-slate-900">
+                            <p class="text-xs text-slate-500 mt-1">Volume de água (rasa)</p>
+                        </div>
+                        <div>
+                            <label for="pitch" class="block mb-1">Passo / Espaçamento (mm)</label>
+                            <input type="number" id="pitch" step="1" value="200" class="w-full rounded-md p-2 bg-slate-50 text-slate-900">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- NEW Section 4: Drive Specs -->
+                <div class="bg-white p-6 rounded-lg shadow-sm border border-slate-200">
+                    <h2 class="text-lg font-bold text-slate-800 mb-4 flex items-center">
+                        <span class="bg-amber-100 text-amber-800 text-xs font-semibold mr-2 px-2.5 py-0.5 rounded">4</span>
+                        Especificações do Acionamento
+                    </h2>
+                    <div class="space-y-4 input-group">
+                        <div>
+                            <label for="motorRpm" class="block mb-1">RPM do Motor (nominal)</label>
+                            <input type="number" id="motorRpm" step="10" value="1750" class="w-full rounded-md p-2 bg-slate-50 text-slate-900">
+                            <p class="text-xs text-slate-500 mt-1">RPM típico: 1750 (4 polos) ou 1180 (6 polos)</p>
+                        </div>
+                        <div>
+                            <label for="mechEfficiency" class="block mb-1">Eficiência Mecânica (%)</label>
+                            <input type="number" id="mechEfficiency" step="1" min="70" max="100" value="90" class="w-full rounded-md p-2 bg-slate-50 text-slate-900">
+                            <p class="text-xs text-slate-500 mt-1">Reflete perdas no redutor/transmissão.</p>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- RIGHT COLUMN: Dashboard -->
+            <div class="lg:col-span-8 space-y-6">
+
+                <!-- KPI Cards -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div class="bg-slate-800 text-white p-5 rounded-lg shadow-md border-l-4 border-amber-500">
+                        <p class="text-sm font-light text-slate-300">Capacidade Calculada</p>
+                        <h3 class="text-3xl font-bold mt-1" id="resCapacity">00.0</h3>
+                        <p class="text-xs text-amber-400 mt-1">toneladas/hora</p>
+                    </div>
+                    <div class="bg-white p-5 rounded-lg shadow-sm border border-slate-200">
+                        <p class="text-sm font-semibold text-slate-500">Potência Estimada (Eixo)</p>
+                        <h3 class="text-3xl font-bold text-slate-800 mt-1" id="resPower">00.0</h3>
+                        <p class="text-xs text-slate-500 mt-1">CV (Cavalos Vapor)</p>
+                    </div>
+                    <div class="bg-white p-5 rounded-lg shadow-sm border border-slate-200">
+                        <p class="text-sm font-semibold text-slate-500">Taxa de Redução (i)</p>
+                        <h3 class="text-3xl font-bold text-slate-800 mt-1" id="resReductionRatio">0.00</h3>
+                        <p class="text-xs text-slate-500 mt-1">RPM Motor / RPM Tambor</p>
+                    </div>
+                </div>
+
+                <!-- Simulation & Details Grid -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    
+                    <!-- Visual Simulator -->
+                    <div class="bg-white p-4 rounded-lg shadow-sm border border-slate-200 flex flex-col">
+                        <div class="mb-2">
+                            <h3 class="font-bold text-slate-700">Simulação Visual</h3>
+                            <p class="text-xs text-slate-500">Representação esquemática da velocidade e fluxo. Atualização em tempo real.</p>
+                        </div>
+                        <canvas id="elevatorSim" width="300" height="400" class="w-full h-auto mx-auto border border-slate-300"></canvas>
+                    </div>
+
+                    <!-- Detailed Results Table -->
+                    <div class="bg-white p-4 rounded-lg shadow-sm border border-slate-200 flex flex-col">
+                        <h3 class="font-bold text-slate-700 mb-4">Detalhamento Técnico e de Transmissão</h3>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm text-left text-slate-600">
+                                <tbody class="divide-y divide-slate-100">
+                                    <tr>
+                                        <td class="py-2 font-medium">Fluxo Volumétrico</td>
+                                        <td class="py-2 text-right" id="detVolFlow">- m³/h</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-2 font-medium">Carga por Caneca (Efetiva)</td>
+                                        <td class="py-2 text-right" id="detBucketLoad">- kg</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-2 font-medium">Freq. de Descarga</td>
+                                        <td class="py-2 text-right" id="detFreq">- un/s</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-2 font-medium">Potência do Motor Sugerida</td>
+                                        <td class="py-2 text-right font-bold text-amber-600" id="detMotorPower">- CV</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-2 font-medium">RPM Tambor Motriz (Requerida)</td>
+                                        <td class="py-2 text-right" id="detPulleyRpm">- RPM</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-2 font-medium">Taxa de Redução (i)</td>
+                                        <td class="py-2 text-right font-bold text-slate-800" id="detReductionRatio2">- : 1</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-2 font-medium">Tensão Efetiva (Teórica)</td>
+                                        <td class="py-2 text-right" id="detTension">- kgf</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-2 font-medium">Canecas Totais</td>
+                                        <td class="py-2 text-right" id="resBuckets">- un.</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="mt-4 p-3 bg-amber-50 border border-amber-100 rounded text-xs text-amber-800">
+                            <strong>Nota:</strong> A potência de eixo agora considera a Eficiência Mecânica da transmissão.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Charts Section -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <!-- Power Chart -->
+                    <div class="bg-white p-4 rounded-lg shadow-sm border border-slate-200">
+                        <h3 class="font-bold text-slate-700 mb-2">Curva de Potência vs. Altura</h3>
+                        <div class="chart-container">
+                            <canvas id="powerChart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Capacity Chart -->
+                    <div class="bg-white p-4 rounded-lg shadow-sm border border-slate-200">
+                        <h3 class="font-bold text-slate-700 mb-2">Capacidade vs. Velocidade</h3>
+                        <div class="chart-container">
+                            <canvas id="capacityChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- Script Logic -->
+    <script>
+        // State Management
+        const state = {
+            material: {
+                density: 0.75, // t/m3
+                fillingFactor: 0.75 // 75%
+            },
+            geometry: {
+                height: 25, // m
+                velocity: 1.8, // m/s
+                pulleyDiameter: 630 // mm
+            },
+            bucket: {
+                volume: 2.5, // Liters
+                pitch: 200 // mm
+            },
+            drive: {
+                motorRpm: 1750, // RPM
+                mechEfficiency: 0.90 // 90%
+            }
+        };
+
+        // DOM Elements
+        const inputs = {
+            density: document.getElementById('density'),
+            fillingFactor: document.getElementById('fillingFactor'),
+            fillDisplay: document.getElementById('fillValueDisplay'),
+            height: document.getElementById('height'),
+            velocity: document.getElementById('velocity'),
+            pulleyDiameter: document.getElementById('pulleyDiameter'),
+            bucketVol: document.getElementById('bucketVol'),
+            pitch: document.getElementById('pitch'),
+            motorRpm: document.getElementById('motorRpm'),
+            mechEfficiency: document.getElementById('mechEfficiency')
+        };
+
+        const outputs = {
+            capacity: document.getElementById('resCapacity'),
+            power: document.getElementById('resPower'),
+            buckets: document.getElementById('resBuckets'),
+            reductionRatio: document.getElementById('resReductionRatio'),
+            volFlow: document.getElementById('detVolFlow'),
+            bucketLoad: document.getElementById('detBucketLoad'),
+            freq: document.getElementById('detFreq'),
+            motorPower: document.getElementById('detMotorPower'),
+            tension: document.getElementById('detTension'),
+            pulleyRpm: document.getElementById('detPulleyRpm'),
+            reductionRatio2: document.getElementById('detReductionRatio2')
+        };
+
+        // Chart Instances
+        let powerChartInstance = null;
+        let capacityChartInstance = null;
+
+        // Initialization
+        function init() {
+            addEventListeners();
+            calculate(); // Initial calculation
+            initAnimation();
+        }
+
+        function addEventListeners() {
+            Object.keys(inputs).forEach(key => {
+                if(key !== 'fillDisplay') {
+                    inputs[key].addEventListener('input', (e) => {
+                        updateState(key, e.target.value);
+                        if (key === 'fillingFactor') {
+                            inputs.fillDisplay.textContent = e.target.value + '%';
+                        }
+                        calculate(); // Real-time update
+                    });
+                }
+            });
+        }
+
+        function updateState(key, value) {
+            value = parseFloat(value);
+            if (key === 'density' || key === 'fillingFactor') {
+                state.material[key] = key === 'fillingFactor' ? value / 100 : value;
+            } else if (key === 'height' || key === 'velocity' || key === 'pulleyDiameter') {
+                state.geometry[key] = value;
+            } else if (key === 'bucketVol' || key === 'pitch') {
+                state.bucket[key] = value;
+            } else if (key === 'motorRpm' || key === 'mechEfficiency') {
+                state.drive[key] = key === 'mechEfficiency' ? value / 100 : value;
+            }
+        }
+
+        // Core Calculation Logic
+        function calculate() {
+            // Unpack state for readability
+            const rho = state.material.density; // t/m3
+            const phi = state.material.fillingFactor; // %
+            const v = state.geometry.velocity; // m/s
+            const h = state.geometry.height; // m
+            const Vol = state.bucket.volume; // L
+            const p = state.bucket.pitch / 1000; // m (convert mm to m)
+            const D_pulley = state.geometry.pulleyDiameter / 1000; // m
+            const N_motor = state.drive.motorRpm; // RPM
+            const eta_mech = state.drive.mechEfficiency; // %
+
+            // 1. Capacity Calculation
+            // Q (t/h) = (Volume(L) * phi * v(m/s) * 3.6 * rho(t/m3)) / pitch(m)
+            const capacityTPH = (Vol * phi * v * 3.6 * rho) / p;
+            const capacityVol = (Vol * phi * v * 3.6) / p; // m3/h
+
+            // 2. Power Calculation (Approximate Engineering Formula)
+            const massFlowKgS = (capacityTPH * 1000) / 3600;
+            const gravity = 9.81;
+            const powerKW_lifting = (massFlowKgS * gravity * h) / 1000;
+            // Power on the shaft must consider friction, digging losses, AND mechanical efficiency of the drive system (eta_mech)
+            const frictionFactor = 1.15; // Factor for internal elevator losses (digging, friction)
+            const powerKW_shaft = (powerKW_lifting * frictionFactor) / eta_mech;
+            const powerCV_shaft = powerKW_shaft * 1.35962; 
+            
+            // Motor suggestion (1.2 Service Factor)
+            const serviceFactor = 1.2;
+            const motorCV = powerCV_shaft * serviceFactor;
+
+            // 3. Drive System Calculation
+            // RPM do Tambor (N_polia) = (v * 60) / (pi * D)
+            const pulleyRpm = (v * 60) / (Math.PI * D_pulley);
+            
+            // Taxa de Redução (i) = N_motor / N_polia
+            const reductionRatio = N_motor / pulleyRpm;
+
+            // 4. Other Details
+            const beltLengthApprox = (2 * h) + (D_pulley * Math.PI);
+            const totalBuckets = Math.floor(beltLengthApprox / p);
+            
+            const bucketsPerSecond = v / p;
+            const loadPerBucket = (Vol * phi * rho); // kg (since Vol is L, Rho is kg/L equivalent)
+            const tensionApprox = (powerCV_shaft * 75) / v; // kgf roughly
+
+            // Update UI
+            outputs.capacity.textContent = capacityTPH.toFixed(1);
+            outputs.power.textContent = powerCV_shaft.toFixed(1);
+            outputs.buckets.textContent = totalBuckets;
+            outputs.reductionRatio.textContent = reductionRatio.toFixed(2);
+
+            outputs.volFlow.textContent = capacityVol.toFixed(1) + ' m³/h';
+            outputs.bucketLoad.textContent = loadPerBucket.toFixed(2) + ' kg';
+            outputs.freq.textContent = bucketsPerSecond.toFixed(1) + ' un/s';
+            outputs.motorPower.textContent = Math.ceil(motorCV * 2) / 2 + ' CV'; // Round to nearest 0.5
+            outputs.tension.textContent = tensionApprox.toFixed(0) + ' kgf';
+            outputs.pulleyRpm.textContent = pulleyRpm.toFixed(1) + ' RPM';
+            outputs.reductionRatio2.textContent = reductionRatio.toFixed(2) + ' : 1';
+
+
+            updateCharts(capacityTPH, powerCV_shaft);
+        }
+
+        // Chart.js Implementations
+        function updateCharts(currentCap, currentPow) {
+            updatePowerChart(currentPow);
+            updateCapacityChart(currentCap);
+        }
+
+        function updatePowerChart(currentPow) {
+            const ctx = document.getElementById('powerChart').getContext('2d');
+            
+            // Generate data points for Height vs Power (keeping other vars const)
+            const heights = [10, 20, 30, 40, 50, 60];
+            const dataPoints = heights.map(h => {
+                const Q = parseFloat(outputs.capacity.textContent);
+                const eta_mech = state.drive.mechEfficiency;
+                
+                // Re-calc power logic locally for the curve
+                const massFlow = (Q * 1000) / 3600;
+                const powerKW_lifting = (massFlow * 9.81 * h) / 1000;
+                const frictionFactor = 1.15;
+                const powerKW_shaft = (powerKW_lifting * frictionFactor) / eta_mech;
+                return powerKW_shaft * 1.35962; // to CV
+            });
+
+            if (powerChartInstance) {
+                powerChartInstance.data.datasets[0].data = dataPoints;
+                powerChartInstance.update();
+            } else {
+                powerChartInstance = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: heights,
+                        datasets: [{
+                            label: 'Potência Estimada (CV)',
+                            data: dataPoints,
+                            borderColor: '#f59e0b',
+                            backgroundColor: 'rgba(245, 158, 11, 0.1)',
+                            fill: true,
+                            tension: 0.4
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            tooltip: {
+                                mode: 'index',
+                                intersect: false,
+                            }
+                        },
+                        scales: {
+                            x: { title: { display: true, text: 'Altura (m)' } },
+                            y: { title: { display: true, text: 'Potência (CV)' } }
+                        }
+                    }
+                });
+            }
+        }
+
+        function updateCapacityChart(currentCap) {
+            const ctx = document.getElementById('capacityChart').getContext('2d');
+            
+            // Generate data points for Speed vs Capacity
+            const speeds = [1.0, 1.5, 2.0, 2.5, 3.0, 3.5];
+            const dataPoints = speeds.map(v => {
+                const rho = state.material.density;
+                const phi = state.material.fillingFactor;
+                const Vol = state.bucket.volume;
+                const p = state.bucket.pitch / 1000;
+                return (Vol * phi * v * 3.6 * rho) / p;
+            });
+
+            if (capacityChartInstance) {
+                capacityChartInstance.data.datasets[0].data = dataPoints;
+                capacityChartInstance.update();
+            } else {
+                capacityChartInstance = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: speeds,
+                        datasets: [{
+                            label: 'Capacidade (t/h)',
+                            data: dataPoints,
+                            borderColor: '#3b82f6',
+                            backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                            fill: true,
+                            tension: 0.4
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            x: { title: { display: true, text: 'Velocidade (m/s)' } },
+                            y: { title: { display: true, text: 'Capacidade (t/h)' } }
+                        }
+                    }
+                });
+            }
+        }
+
+        // Canvas Animation Logic
+        function initAnimation() {
+            const canvas = document.getElementById('elevatorSim');
+            const ctx = canvas.getContext('2d');
+            
+            // Simulation state
+            let bucketOffset = 0;
+            
+            function animate() {
+                const w = canvas.width;
+                const h = canvas.height;
+                
+                // Clear
+                ctx.clearRect(0, 0, w, h);
+                
+                // Draw Structure
+                ctx.strokeStyle = '#94a3b8';
+                ctx.lineWidth = 2;
+                
+                // Head Pulley
+                const headX = w/2;
+                const headY = 60;
+                const r = 40;
+                
+                // Boot Pulley
+                const bootY = h - 60;
+                
+                // Casing
+                ctx.beginPath();
+                ctx.moveTo(headX - r - 10, headY);
+                ctx.lineTo(headX - r - 10, bootY);
+                ctx.moveTo(headX + r + 10, headY);
+                ctx.lineTo(headX + r + 10, bootY);
+                ctx.stroke();
+
+                // Pulleys
+                ctx.fillStyle = '#cbd5e1';
+                ctx.beginPath();
+                ctx.arc(headX, headY, r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+                
+                ctx.beginPath();
+                ctx.arc(headX, bootY, r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                // Belt Loop
+                ctx.strokeStyle = '#475569';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(headX - r, headY);
+                ctx.lineTo(headX - r, bootY);
+                ctx.stroke();
+                
+                ctx.beginPath();
+                ctx.moveTo(headX + r, headY);
+                ctx.lineTo(headX + r, bootY);
+                ctx.stroke();
+
+                // Buckets Animation
+                // Speed scaling for visuals, relative to velocity input
+                const speedFactor = state.geometry.velocity * 0.5; // Adjusted factor for smooth visual speed
+                
+                bucketOffset += speedFactor;
+                const pitchPx = 50; // Visual pitch
+                
+                if (bucketOffset > pitchPx) bucketOffset = 0;
+
+                // Draw Buckets - Up side (Right)
+                ctx.fillStyle = '#f59e0b'; // Amber buckets
+                for (let y = bootY; y > headY; y -= pitchPx) {
+                    let drawY = y - bucketOffset;
+                    if (drawY > headY && drawY < bootY) {
+                        ctx.fillRect(headX + r + 2, drawY - 10, 20, 15); // Simple bucket rect
+                    }
+                }
+                
+                // Draw Buckets - Down side (Left)
+                ctx.fillStyle = '#64748b'; // Empty buckets slate
+                for (let y = headY; y < bootY; y += pitchPx) {
+                    let drawY = y + bucketOffset;
+                    if (drawY > headY && drawY < bootY) {
+                        ctx.fillRect(headX - r - 22, drawY - 10, 20, 15);
+                    }
+                }
+
+                // Material Flow (Top)
+                ctx.fillStyle = '#fcd34d';
+                ctx.beginPath();
+                ctx.moveTo(headX + r, headY);
+                ctx.quadraticCurveTo(headX + r + 40, headY, headX + r + 60, headY + 80);
+                ctx.lineTo(headX + r + 50, headY + 80);
+                ctx.quadraticCurveTo(headX + r + 30, headY + 10, headX + r, headY + 10);
+                ctx.fill();
+
+                requestAnimationFrame(animate);
+            }
+            
+            animate();
+        }
+
+        // Run
+        init();
+
+    </script>
+</body>
+</html>
